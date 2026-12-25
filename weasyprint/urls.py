@@ -43,6 +43,21 @@ class StreamingGzipFile(GzipFile):
         return False
 
 
+def shorten_url(url):
+    """Shorten a data URL for display, e.g. in log messages.
+
+    Data URLs embed their whole content, which can be megabytes of
+    document data. Keep the media type, drop the data itself, and say
+    how long the URL was. Other URLs are returned unchanged.
+    """
+    if url is None or not url.startswith('data:'):
+        return url
+    header, separator, _data = url.partition(',')
+    if not separator:
+        header = 'data:'
+    return f'{header},… ({len(url)} characters)'
+
+
 def iri_to_uri(url):
     """Turn a Unicode IRI into an ASCII-only URI that conforms to RFC 3986."""
     if url.startswith('data:'):
@@ -115,7 +130,8 @@ def url_join(base_url, url, allow_relative, context):
     elif allow_relative:
         return iri_to_uri(url)
     else:
-        LOGGER.error('Relative URI reference without a base URI: %s', context)
+        LOGGER.error('Relative URI reference without a base URI: %s',
+                     shorten_url(context))
         return None
 
 
@@ -135,12 +151,12 @@ def get_link(url, base_url):
             try:
                 parsed = urlsplit(uri)
             except ValueError:
-                LOGGER.warning('Malformed URL: %s', uri)
+                LOGGER.warning('Malformed URL: %s', shorten_url(uri))
             else:
                 try:
                     parsed_base = urlsplit(base_url)
                 except ValueError:
-                    LOGGER.warning('Malformed base URL: %s', base_url)
+                    LOGGER.warning('Malformed base URL: %s', shorten_url(base_url))
                 else:
                     # Compare with fragments removed
                     if parsed.fragment and parsed[:-1] == parsed_base[:-1]:
@@ -204,7 +220,7 @@ def select_source(guess=None, filename=None, url=None, file_obj=None, string=Non
             if check_css_mime_type and response.content_type != 'text/css':
                 LOGGER.error(
                     'Unsupported stylesheet type %s for %s',
-                    response.content_type, response.url)
+                    response.content_type, shorten_url(response.url))
                 yield StringIO(''), base_url, None, None
             else:
                 if base_url is None:
@@ -376,7 +392,7 @@ class URLFetcherResponse:
             # This is just cleanup anyway: log but make it non-fatal.
             LOGGER.warning(
                 'Error when closing stream for %s:\n%s',
-                self.url, traceback.format_exc())
+                shorten_url(self.url), traceback.format_exc())
 
     @property
     def path(self):

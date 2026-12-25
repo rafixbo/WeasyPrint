@@ -4,6 +4,8 @@ import re
 
 import pytest
 
+from weasyprint.urls import shorten_url
+
 from .testing_utils import BASE_URL, FakeHTML, assert_no_logs, capture_logs
 
 
@@ -30,6 +32,28 @@ def test_malformed_url_link(url, base_url):
     assert uris.pop(0) == url.encode()
     assert subtypes.pop(0) == b'/Link'
     assert types.pop(0) == b'/URI'
+
+
+def test_shorten_url():
+    assert shorten_url('https://weasyprint.org/') == 'https://weasyprint.org/'
+    assert shorten_url(None) is None
+    url = 'data:image/png;base64,' + 'A' * 1000
+    assert shorten_url(url) == f'data:image/png;base64,… ({len(url)} characters)'
+    assert shorten_url('data:,hello') == 'data:,… (11 characters)'
+    assert shorten_url('data:hello') == 'data:,… (10 characters)'
+
+
+def test_failed_data_image_log_is_shortened():
+    # The whole data URL must not end up in the log.
+    data = 'A' * 1000
+    with capture_logs() as logs:
+        FakeHTML(
+            string=f'<img src="data:image/png;base64,{data}">').write_pdf()
+
+    assert len(logs) == 1
+    assert logs[0].startswith(
+        "ERROR: Failed to load image at 'data:image/png;base64,…")
+    assert data not in logs[0]
 
 
 @assert_no_logs
