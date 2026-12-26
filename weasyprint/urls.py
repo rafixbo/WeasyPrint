@@ -43,6 +43,21 @@ class StreamingGzipFile(GzipFile):
         return False
 
 
+def shorten_url(url):
+    """Shorten a data: URL for logging, keeping only its metadata.
+
+    The payload of a data: URL is the resource itself, so logging it in
+    full can write megabytes of document content to the logs.
+
+    """
+    if isinstance(url, str) and url.startswith('data:'):
+        metadata, separator, _ = url.partition(',')
+        if separator and len(metadata) <= 100:
+            return f'{metadata},\u2026 ({len(url)} characters)'
+        return f'data:\u2026 ({len(url)} characters)'
+    return url
+
+
 def iri_to_uri(url):
     """Turn a Unicode IRI into an ASCII-only URI that conforms to RFC 3986."""
     if url.startswith('data:'):
@@ -135,12 +150,12 @@ def get_link(url, base_url):
             try:
                 parsed = urlsplit(uri)
             except ValueError:
-                LOGGER.warning('Malformed URL: %s', uri)
+                LOGGER.warning('Malformed URL: %s', shorten_url(uri))
             else:
                 try:
                     parsed_base = urlsplit(base_url)
                 except ValueError:
-                    LOGGER.warning('Malformed base URL: %s', base_url)
+                    LOGGER.warning('Malformed base URL: %s', shorten_url(base_url))
                 else:
                     # Compare with fragments removed
                     if parsed.fragment and parsed[:-1] == parsed_base[:-1]:
@@ -204,7 +219,7 @@ def select_source(guess=None, filename=None, url=None, file_obj=None, string=Non
             if check_css_mime_type and response.content_type != 'text/css':
                 LOGGER.error(
                     'Unsupported stylesheet type %s for %s',
-                    response.content_type, response.url)
+                    response.content_type, shorten_url(response.url))
                 yield StringIO(''), base_url, None, None
             else:
                 if base_url is None:
@@ -376,7 +391,7 @@ class URLFetcherResponse:
             # This is just cleanup anyway: log but make it non-fatal.
             LOGGER.warning(
                 'Error when closing stream for %s:\n%s',
-                self.url, traceback.format_exc())
+                shorten_url(self.url), traceback.format_exc())
 
     @property
     def path(self):

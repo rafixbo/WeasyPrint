@@ -38,3 +38,17 @@ def test_base_url_in_var():
     FakeHTML(
         string='<p style="--b: url(pattern.png); background-image: var(--b)">',
         base_url=BASE_URL).write_pdf()
+
+
+def test_data_url_not_logged_in_full():
+    # Regression test for #3079: the payload of a data: URL must not be
+    # written to the logs when the image fails to load.
+    payload = 'A' * 10000
+    with capture_logs() as logs:
+        FakeHTML(
+            string=f'<img src="data:image/png;base64,{payload}">').write_pdf()
+
+    assert len(logs) == 1
+    assert 'Failed to load image' in logs[0]
+    assert 'data:image/png;base64,…' in logs[0]
+    assert payload not in logs[0]
